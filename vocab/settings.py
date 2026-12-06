@@ -10,6 +10,8 @@ FULL_PSEUDO: int = 8
 QUICK_REAL: int = 15
 QUICK_PSEUDO: int = 3
 
+WINDOW: int = 30
+
 ANCHOR_KNOWN_RANK: int = 1
 ANCHOR_UNKNOWN_RANK: int = 200000
 REG_C: float = 1.0

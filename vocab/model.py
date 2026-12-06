@@ -1,5 +1,6 @@
 import logging
 import math
+import random
 from dataclasses import dataclass
 
 import numpy as np
@@ -39,3 +40,25 @@ def half_rank(curve: Curve) -> float | None:
     log_rank = -curve.intercept / curve.slope
     log_rank = min(max(log_rank, 0.0), math.log(settings.VOCAB_SIZE))
     return math.exp(log_rank)
+
+
+def nearest_unused(center: float, used: set[int]) -> list[int]:
+    start = round(center)
+    result: list[int] = []
+    step = 0
+    while len(result) < settings.WINDOW and step <= settings.VOCAB_SIZE:
+        for rank in [start - step, start + step]:
+            if 1 <= rank <= settings.VOCAB_SIZE and rank not in used and rank not in result:
+                result.append(rank)
+        step += 1
+    return result[: settings.WINDOW]
+
+
+def choose_rank(ranks: list[int], known: list[bool]) -> int:
+    curve = fit_curve(ranks, known)
+    center: float | None = None
+    if curve is not None:
+        center = half_rank(curve)
+    if center is None:
+        center = random.randint(1, settings.VOCAB_SIZE)
+    return random.choice(nearest_unused(center, set(ranks)))
