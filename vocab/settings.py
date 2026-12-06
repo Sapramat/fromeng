@@ -9,7 +9,9 @@ FULL_REAL: int = 40
 FULL_PSEUDO: int = 8
 QUICK_REAL: int = 15
 QUICK_PSEUDO: int = 3
+FIRST_PSEUDO_QUESTION: int = 4
 
+LADDER: list[int] = [100, 1000, 3000, 8000, 15000]
 WINDOW: int = 30
 
 ANCHOR_KNOWN_RANK: int = 1
