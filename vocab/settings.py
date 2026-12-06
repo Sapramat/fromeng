@@ -17,3 +17,7 @@ WINDOW: int = 30
 ANCHOR_KNOWN_RANK: int = 1
 ANCHOR_UNKNOWN_RANK: int = 200000
 REG_C: float = 1.0
+
+BOOTSTRAP_REPEATS: int = 200
+CI_LOW: float = 2.5
+CI_HIGH: float = 97.5
