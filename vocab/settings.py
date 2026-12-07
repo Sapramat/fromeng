@@ -4,6 +4,7 @@ DATA_DIR: Path = Path(__file__).resolve().parent.parent / "data"
 WORDS_FILE: Path = DATA_DIR / "words_en.txt"
 PSEUDO_FILE: Path = DATA_DIR / "pseudowords.txt"
 VOCAB_SIZE: int = 20000
+CEFR_SIZE: int = 5000
 
 FULL_REAL: int = 40
 FULL_PSEUDO: int = 8
@@ -21,3 +22,13 @@ REG_C: float = 1.0
 BOOTSTRAP_REPEATS: int = 200
 CI_LOW: float = 2.5
 CI_HIGH: float = 97.5
+UNRELIABLE_FALSE_RATE: float = 0.5
+
+CEFR_TABLE: list[tuple[int, str]] = [
+    (1500, "A1"),
+    (2500, "A2"),
+    (2750, "A2–B1"),
+    (3250, "B1"),
+    (3750, "B2"),
+    (4500, "C1"),
+]
