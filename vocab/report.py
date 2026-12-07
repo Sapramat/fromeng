@@ -1,3 +1,5 @@
+import numpy as np
+
 from vocab import model, settings
 from vocab.session import Session
 
@@ -12,6 +14,22 @@ def cefr_level(result: model.Estimate) -> str:
         if score < upper:
             return level
     return "C2"
+
+
+def border_words(result: model.Estimate, session: Session) -> list[str]:
+    probs = model.correct(model.probabilities(result.curve, model.ALL_RANKS), result.false_rate)
+    allowed = (probs >= settings.BORDER_LOW) & (probs <= settings.BORDER_HIGH)
+    for rank in session.ranks:
+        allowed[rank - 1] = False
+    chosen: list[str] = []
+    for target in np.linspace(settings.BORDER_HIGH, settings.BORDER_LOW, settings.BORDER_COUNT):
+        if not allowed.any():
+            break
+        distance = np.where(allowed, np.abs(probs - target), np.inf)
+        index = int(np.argmin(distance))
+        allowed[index] = False
+        chosen.append(session.words[index])
+    return chosen
 
 
 def result_text(result: model.Estimate, session: Session) -> str:
@@ -29,6 +47,9 @@ def result_text(result: model.Estimate, session: Session) -> str:
     ]
     if result.false_rate >= settings.UNRELIABLE_FALSE_RATE:
         lines.append("Внимание: «Знаю» нажато на половине псевдослов или больше — оценка ненадёжна.")
+    words = border_words(result, session)
+    if words:
+        lines = lines + ["", "С этих слов стоит начать учить:", ", ".join(words)]
     return "\n".join(lines)
 
 

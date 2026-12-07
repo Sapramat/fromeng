@@ -23,6 +23,9 @@ BOOTSTRAP_REPEATS: int = 200
 CI_LOW: float = 2.5
 CI_HIGH: float = 97.5
 UNRELIABLE_FALSE_RATE: float = 0.5
+BORDER_LOW: float = 0.3
+BORDER_HIGH: float = 0.7
+BORDER_COUNT: int = 15
 
 CEFR_TABLE: list[tuple[int, str]] = [
     (1500, "A1"),
