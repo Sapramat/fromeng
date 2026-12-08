@@ -7,14 +7,20 @@ import requests
 import telebot
 from telebot import types
 
+from vocab import settings
+from vocab.report import build_report
+from vocab.session import Session, answer, is_finished, new_session
+from vocab.words import load_or_exit
+
 START_TEXT: str = (
     "Привет! Это «О вы из Англии?» — тест словарного запаса английского.\n\n"
     "Я покажу слова по одному. Нажимай «Знаю», только если можешь перевести или объяснить слово. "
     "Среди слов есть несуществующие: они ловят слишком смелые ответы.\n\n"
-    "Список команд: /help"
+    "/quick — короткий тест, /test — полный, /help — все команды"
 )
 HELP_TEXT: str = (
-    "/start — что это за бот\n"
+    f"/test — полный тест: {settings.FULL_REAL} настоящих слов и {settings.FULL_PSEUDO} несуществующих\n"
+    f"/quick — короткий тест: {settings.QUICK_REAL} и {settings.QUICK_PSEUDO}\n"
     "/help — эта справка"
 )
 
@@ -27,7 +33,10 @@ def read_token() -> str:
 
 
 TOKEN: str = read_token()
+WORDS, PSEUDOWORDS = load_or_exit()
 bot: telebot.TeleBot = telebot.TeleBot(TOKEN, threaded=False, validate_token=False)
+sessions: dict[int, Session] = {}
+test_messages: dict[int, int] = {}
 
 
 def hide_token(record: logging.LogRecord) -> bool:
@@ -45,10 +54,52 @@ def setup_logging() -> None:
 
 def report_error(chat_id: int) -> None:
     logging.error("Ошибка в обработчике (чат %s):\n%s", chat_id, traceback.format_exc())
+    sessions.pop(chat_id, None)
+    test_messages.pop(chat_id, None)
     try:
-        bot.send_message(chat_id, "Что-то пошло не так. Попробуй ещё раз")
+        bot.send_message(chat_id, "Что-то пошло не так. Начни заново: /test")
     except Exception:
         logging.error("Не удалось сообщить об ошибке:\n%s", traceback.format_exc())
+
+
+def two_buttons(left: str, left_data: str, right: str, right_data: str) -> types.InlineKeyboardMarkup:
+    keyboard = types.InlineKeyboardMarkup()
+    keyboard.row(types.InlineKeyboardButton(left, callback_data=left_data),
+                 types.InlineKeyboardButton(right, callback_data=right_data))
+    return keyboard
+
+
+def question(chat_id: int) -> tuple[str, types.InlineKeyboardMarkup]:
+    session = sessions[chat_id]
+    text = f"{session.position + 1}/{len(session.plan)}\n\n<b>{session.word}</b>"
+    return text, two_buttons("Знаю", f"yes:{session.position}", "Не знаю", f"no:{session.position}")
+
+
+def send_question(chat_id: int) -> None:
+    text, keyboard = question(chat_id)
+    message = bot.send_message(chat_id, text, parse_mode="HTML", reply_markup=keyboard)
+    test_messages[chat_id] = message.message_id
+
+
+def show_question(chat_id: int) -> None:
+    text, keyboard = question(chat_id)
+    bot.edit_message_text(text, chat_id, test_messages[chat_id], parse_mode="HTML", reply_markup=keyboard)
+
+
+def start_test(chat_id: int, quick: bool) -> None:
+    sessions[chat_id] = new_session(WORDS, PSEUDOWORDS, quick)
+    send_question(chat_id)
+
+
+def finish_test(chat_id: int) -> None:
+    session = sessions.pop(chat_id)
+    bot.edit_message_text("Тест закончен. Считаю результат…", chat_id, test_messages.pop(chat_id))
+    bot.send_chat_action(chat_id, "upload_photo")
+    text, picture = build_report(session)
+    if picture is None:
+        bot.send_message(chat_id, text)
+    else:
+        bot.send_photo(chat_id, picture, caption=text)
 
 
 def handle_text(chat_id: int, text: str) -> None:
@@ -56,8 +107,30 @@ def handle_text(chat_id: int, text: str) -> None:
         bot.send_message(chat_id, START_TEXT)
     elif text == "/help":
         bot.send_message(chat_id, HELP_TEXT)
+    elif text in ["/test", "/quick"]:
+        start_test(chat_id, quick=text == "/quick")
+    elif chat_id in sessions:
+        bot.send_message(chat_id, "Сейчас идёт тест: нажми «Знаю» или «Не знаю» под словом")
     else:
         bot.send_message(chat_id, "Я понимаю только команды. Список: /help")
+
+
+def handle_answer(call: types.CallbackQuery) -> None:
+    chat_id = call.message.chat.id
+    session = sessions.get(chat_id)
+    if session is None:
+        bot.answer_callback_query(call.id, "Тест не найден. Начни заново: /test")
+        return
+    if call.message.message_id != test_messages.get(chat_id):
+        bot.answer_callback_query(call.id, "Эта кнопка уже не действует: отвечай в последнем сообщении")
+        return
+    choice = call.data.split(":")[0]
+    answer(session, session.position, choice == "yes")
+    bot.answer_callback_query(call.id)
+    if is_finished(session):
+        finish_test(chat_id)
+    else:
+        show_question(chat_id)
 
 
 @bot.message_handler(content_types=["text"])
@@ -66,6 +139,14 @@ def on_text(message: types.Message) -> None:
         handle_text(message.chat.id, message.text.strip())
     except Exception:
         report_error(message.chat.id)
+
+
+@bot.callback_query_handler(func=None)
+def on_button(call: types.CallbackQuery) -> None:
+    try:
+        handle_answer(call)
+    except Exception:
+        report_error(call.message.chat.id)
 
 
 def check_token() -> None:
