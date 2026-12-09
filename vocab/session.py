@@ -69,3 +69,7 @@ def answer(session: Session, number: int, is_known: bool) -> bool:
 
 def is_finished(session: Session) -> bool:
     return session.position >= len(session.plan)
+
+
+def can_show_result(session: Session) -> bool:
+    return len(session.ranks) >= settings.MIN_REAL_FOR_RESULT
