@@ -21,7 +21,7 @@ START_TEXT: str = (
 HELP_TEXT: str = (
     f"/test — полный тест: {settings.FULL_REAL} настоящих слов и {settings.FULL_PSEUDO} несуществующих\n"
     f"/quick — короткий тест: {settings.QUICK_REAL} и {settings.QUICK_PSEUDO}\n"
-    "/help — эта справка"
+    "/stop — закончить раньше и получить результат\n/help — эта справка"
 )
 
 
@@ -91,6 +91,15 @@ def start_test(chat_id: int, quick: bool) -> None:
     send_question(chat_id)
 
 
+def ask_or_start(chat_id: int, quick: bool) -> None:
+    if chat_id not in sessions:
+        start_test(chat_id, quick)
+        return
+    restart = "restart:quick" if quick else "restart:test"
+    keyboard = two_buttons("Продолжить", "continue", "Начать заново", restart)
+    bot.send_message(chat_id, "Тест уже идёт. Продолжить его или начать заново?", reply_markup=keyboard)
+
+
 def finish_test(chat_id: int) -> None:
     session = sessions.pop(chat_id)
     bot.edit_message_text("Тест закончен. Считаю результат…", chat_id, test_messages.pop(chat_id))
@@ -102,15 +111,25 @@ def finish_test(chat_id: int) -> None:
         bot.send_photo(chat_id, picture, caption=text)
 
 
+def stop_test(chat_id: int) -> None:
+    session = sessions.get(chat_id)
+    if session is None:
+        bot.send_message(chat_id, "Сейчас теста нет. Начать: /test или /quick")
+    else:
+        finish_test(chat_id)
+
+
 def handle_text(chat_id: int, text: str) -> None:
     if text == "/start":
         bot.send_message(chat_id, START_TEXT)
     elif text == "/help":
         bot.send_message(chat_id, HELP_TEXT)
     elif text in ["/test", "/quick"]:
-        start_test(chat_id, quick=text == "/quick")
+        ask_or_start(chat_id, quick=text == "/quick")
+    elif text == "/stop":
+        stop_test(chat_id)
     elif chat_id in sessions:
-        bot.send_message(chat_id, "Сейчас идёт тест: нажми «Знаю» или «Не знаю» под словом")
+        bot.send_message(chat_id, "Сейчас идёт тест: нажми «Знаю» или «Не знаю» под словом. Закончить: /stop")
     else:
         bot.send_message(chat_id, "Я понимаю только команды. Список: /help")
 
@@ -133,6 +152,22 @@ def handle_answer(call: types.CallbackQuery) -> None:
         show_question(chat_id)
 
 
+def handle_button(call: types.CallbackQuery) -> None:
+    chat_id = call.message.chat.id
+    if call.data != "continue" and not call.data.startswith("restart:"):
+        handle_answer(call)
+        return
+    bot.edit_message_reply_markup(chat_id, call.message.message_id, reply_markup=None)
+    if call.data.startswith("restart:"):
+        bot.answer_callback_query(call.id)
+        start_test(chat_id, call.data == "restart:quick")
+    elif chat_id in sessions:
+        bot.answer_callback_query(call.id)
+        send_question(chat_id)
+    else:
+        bot.answer_callback_query(call.id, "Тест не найден. Начни заново: /test")
+
+
 @bot.message_handler(content_types=["text"])
 def on_text(message: types.Message) -> None:
     try:
@@ -144,7 +179,7 @@ def on_text(message: types.Message) -> None:
 @bot.callback_query_handler(func=None)
 def on_button(call: types.CallbackQuery) -> None:
     try:
-        handle_answer(call)
+        handle_button(call)
     except Exception:
         report_error(call.message.chat.id)
 
