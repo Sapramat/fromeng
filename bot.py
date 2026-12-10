@@ -54,10 +54,14 @@ def setup_logging() -> None:
 
 def report_error(chat_id: int) -> None:
     logging.error("Ошибка в обработчике (чат %s):\n%s", chat_id, traceback.format_exc())
-    sessions.pop(chat_id, None)
-    test_messages.pop(chat_id, None)
+    text = "Что-то пошло не так. Попробуй ещё раз или начни тест: /test"
+    keyboard = None
+    if chat_id in sessions:
+        text = "Что-то пошло не так, но ответы сохранены."
+        keyboard = types.InlineKeyboardMarkup()
+        keyboard.row(types.InlineKeyboardButton("Продолжить", callback_data="continue"))
     try:
-        bot.send_message(chat_id, "Что-то пошло не так. Начни заново: /test")
+        bot.send_message(chat_id, text, reply_markup=keyboard)
     except Exception:
         logging.error("Не удалось сообщить об ошибке:\n%s", traceback.format_exc())
 
@@ -88,6 +92,7 @@ def show_question(chat_id: int) -> None:
 
 def start_test(chat_id: int, quick: bool) -> None:
     sessions[chat_id] = new_session(WORDS, PSEUDOWORDS, quick)
+    test_messages.pop(chat_id, None)
     send_question(chat_id)
 
 
