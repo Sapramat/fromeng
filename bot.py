@@ -106,14 +106,16 @@ def ask_or_start(chat_id: int, quick: bool) -> None:
 
 
 def finish_test(chat_id: int) -> None:
-    session = sessions.pop(chat_id)
-    bot.edit_message_text("Тест закончен. Считаю результат…", chat_id, test_messages.pop(chat_id))
+    message_id = test_messages.pop(chat_id, None)
+    if message_id is not None:
+        bot.edit_message_text("Тест закончен. Считаю результат…", chat_id, message_id)
     bot.send_chat_action(chat_id, "upload_photo")
-    text, picture = build_report(session)
+    text, picture = build_report(sessions[chat_id])
     if picture is None:
         bot.send_message(chat_id, text)
     else:
         bot.send_photo(chat_id, picture, caption=text)
+    sessions.pop(chat_id)
 
 
 def stop_test(chat_id: int) -> None:
@@ -168,7 +170,10 @@ def handle_button(call: types.CallbackQuery) -> None:
         start_test(chat_id, call.data == "restart:quick")
     elif chat_id in sessions:
         bot.answer_callback_query(call.id)
-        send_question(chat_id)
+        if is_finished(sessions[chat_id]):
+            finish_test(chat_id)
+        else:
+            send_question(chat_id)
     else:
         bot.answer_callback_query(call.id, "Тест не найден. Начни заново: /test")
 

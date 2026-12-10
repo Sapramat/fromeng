@@ -113,10 +113,39 @@ def check_no_connection() -> None:
     print("ок  связи не было совсем: тест продолжается через /test")
 
 
+def check_failure_at_the_end() -> None:
+    for method in ["edit_message_text", "send_chat_action", "send_photo"]:
+        start_quick_test()
+        press_answers(17)
+        broken.add(method)
+        press_answers(1)
+        broken.clear()
+        assert "ответы сохранены" in sent[-1]
+        press("continue", len(sent))
+        assert "Ты знаешь примерно" in sent[-1], "результат потерян"
+        assert CHAT not in bot.sessions
+    print("ок  сбой при отправке результата: он приходит после «Продолжить»")
+
+
+def check_failure_after_stop() -> None:
+    bot.sessions.clear()
+    bot.test_messages.clear()
+    write("/test")
+    press_answers(25)
+    broken.add("send_photo")
+    write("/stop")
+    broken.clear()
+    write("/stop")
+    assert "Ты знаешь примерно" in sent[-1]
+    print("ок  сбой после /stop: повторный /stop отправляет результат")
+
+
 if __name__ == "__main__":
     logging.disable(logging.CRITICAL)
     replace_telegram()
     check_normal_test()
     check_failure_in_test()
     check_no_connection()
+    check_failure_at_the_end()
+    check_failure_after_stop()
     print("Все проверки бота прошли.")
